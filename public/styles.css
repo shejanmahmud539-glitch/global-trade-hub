@@ -1,5 +1,5 @@
 *{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,Arial,sans-serif;background:#eef2f6;color:#1c2733}
-header{position:sticky;top:0;z-index:9;background:#0a2540;color:#fff;display:flex;gap:18px;align-items:center;padding:12px 22px;flex-wrap:wrap}
+header{position:relative;background:#0a2540;color:#fff;display:flex;gap:18px;align-items:center;padding:12px 22px;flex-wrap:wrap}
 .logo{color:#fff;text-decoration:none;font-weight:800;font-size:22px}.logo span{color:#2dd4bf}
 nav{display:flex;gap:14px;flex-wrap:wrap}nav a{color:#dbeafe;text-decoration:none;font-size:14px}nav a:hover{color:#2dd4bf}
 .hbtns{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -30,3 +30,8 @@ footer{background:#0a2540;color:#cbd5e1;padding:30px 22px;margin-top:40px}footer
 .notice{background:#fffbeb;border:1px solid #f59e0b;padding:14px;border-radius:12px;margin:14px 0}
 @media(max-width:700px){main{padding:12px}.hero{padding:26px 18px}header{padding:10px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.dropdown{position:relative;display:inline-block}.dropdown .menu{display:none;position:absolute;right:0;top:110%;background:#fff;border-radius:10px;box-shadow:0 10px 30px #0003;min-width:190px;z-index:20;overflow:hidden}
+.dropdown:hover .menu,.dropdown:focus-within .menu{display:block}.menu a{display:block;padding:12px 16px;color:#0a2540;text-decoration:none}.menu a:hover{background:#f0fdfa}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{border:1px solid #99f6e4;background:#fff;padding:7px 13px;border-radius:99px;cursor:pointer}.chip.on{background:#0d9488;color:#fff}
+.score{background:#fef9c3;color:#854d0e}

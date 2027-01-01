@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS quotations(id INTEGER PRIMARY KEY,buyer_id INTEGER,pr
 CREATE TABLE IF NOT EXISTS reviews(id INTEGER PRIMARY KEY,buyer_id INTEGER,product_id INTEGER,rating INTEGER,text TEXT,created TEXT);
 CREATE TABLE IF NOT EXISTS disputes(id INTEGER PRIMARY KEY,order_id INTEGER,reason TEXT,status TEXT DEFAULT 'open',created TEXT);
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,actor TEXT,action TEXT,created TEXT);`);
+for(const [t,c,d] of [['products','destinations',"TEXT DEFAULT '[]'"],['sellers','experience_years','INTEGER DEFAULT 0'],['sellers','response_hours','REAL DEFAULT 24']]){
+ try{db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`)}catch(e){}}
 const now=()=>new Date().toISOString();
 const hash=(p,s)=>crypto.createHash('sha256').update(s+p).digest('hex');
 function user(email,phone,name,country,role,pass){const s=crypto.randomBytes(8).toString('hex');
@@ -28,43 +30,27 @@ function seed(){
  C.forEach(c=>db.prepare('INSERT INTO countries VALUES(?,?,?,1)').run(...c));
  [['Textiles & Garments','👕'],['Electronics','🔌'],['Agriculture & Food','🌾'],['Machinery','⚙️'],['Home & Living','🏠'],['Beauty & Health','🧴'],['Building Materials','🧱'],['Packaging','📦']].forEach(c=>db.prepare('INSERT INTO categories(name,icon) VALUES(?,?)').run(...c));
  db.prepare("INSERT INTO settings VALUES('commission','5')").run();
- user('admin@market.test','+8801000000000','Platform Admin','BD','admin','admin123');
- user('buyer@market.test','+8801711111111','Demo Buyer','BD','buyer','buyer123');
- const sellers=[
-  ['seller@market.test','Dhaka Garments Ltd','BD','Manufacturer'],['india@market.test','Surat Textile Mills','IN','Manufacturer'],
-  ['china@market.test','Shenzhen Electro Co','CN','Factory'],['uae@market.test','Dubai Trade Hub','AE','Distributor'],
-  ['usa@market.test','Texas Wholesale Inc','US','Wholesaler'],['uk@market.test','London Imports Ltd','GB','Importer']];
- const sids=sellers.map(([e,co,ct,bt],i)=>{const uid=user(e,'+1000000000'+i,co,ct,'seller','seller123');
-  const dest=JSON.stringify(C.map(c=>c[0]).filter(x=>x!==ct));
-  return Number(db.prepare(`INSERT INTO sellers(user_id,company,display,country,biz_type,reg_no,factory,warehouse,trade_license,tax_id,ie_license,documents,verification,domestic,international,destinations,wallet)
-   VALUES(?,?,?,?,?,?,?,?,?,?,?,?, 'verified',1,1,?,1200)`).run(uid,co,co,ct,bt,'REG-'+ct+'-100'+i,co+' Factory, '+ct,co+' Warehouse, '+ct,'TL-'+i,'TAX-'+i,'IE-'+i,'trade-license.pdf (sample)',dest).lastInsertRowid);});
- const P=[
-  [0,'Premium Cotton T-Shirts (100 pcs)','Textiles & Garments',180,'USD',100,5000,'BD','🧵',4.8],
-  [0,'Jute Shopping Bags (500 pcs)','Packaging',95,'USD',500,20000,'BD','👜',4.7],
-  [0,'Frozen Hilsa Fish 10kg','Agriculture & Food',140,'USD',10,800,'BD','🐟',4.6],
-  [1,'Cotton Sarees Wholesale (50 pcs)','Textiles & Garments',320,'USD',50,3000,'IN','🥻',4.9],
-  [1,'Basmati Rice 25kg Bags','Agriculture & Food',28,'USD',100,10000,'IN','🍚',4.7],
-  [1,'Ayurvedic Hair Oil (Carton)','Beauty & Health',64,'USD',48,6000,'IN','🧴',4.5],
-  [2,'Wireless Earbuds (200 units)','Electronics',740,'USD',200,50000,'CN','🎧',4.6],
-  [2,'LED Bulbs 9W (1000 pcs)','Electronics',410,'USD',1000,100000,'CN','💡',4.5],
-  [2,'Solar Panels 550W (Pallet)','Machinery',2900,'USD',31,900,'CN','☀️',4.8],
-  [3,'Premium Dates 5kg Boxes','Agriculture & Food',46,'USD',50,4000,'AE','🌴',4.9],
-  [3,'Perfume Oils (100 bottles)','Beauty & Health',260,'USD',100,7000,'AE','🫙',4.7],
-  [4,'Industrial Safety Gloves (Case)','Machinery',120,'USD',20,3000,'US','🧤',4.6],
-  [4,'Almonds Bulk 10kg','Agriculture & Food',88,'USD',10,2500,'US','🥜',4.8],
-  [5,'Organic Tea Collection (Carton)','Agriculture & Food',150,'USD',24,1800,'GB','🍵',4.7],
-  [5,'Ceramic Dinner Sets (20 sets)','Home & Living',390,'USD',20,1200,'GB','🍽️',4.6],
-  [1,'Stainless Steel Cookware Set','Home & Living',210,'USD',30,2200,'IN','🍳',4.5],
-  [2,'Phone Cases Assorted (500 pcs)','Electronics',175,'USD',500,60000,'CN','📱',4.4],
-  [0,'Denim Jeans Wholesale (100 pcs)','Textiles & Garments',450,'USD',100,4000,'BD','👖',4.7]];
- P.forEach(p=>db.prepare(`INSERT INTO products(seller_id,name,category,price,currency,moq,stock,origin,ship_from,description,specs,image,rating,reviews,approved,sample,created)
-  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,120,1,1,?)`).run(sids[p[0]],p[1],p[2],p[3],p[4],p[5],p[6],p[7],p[7],'SAMPLE DATA — wholesale product for demonstration. Bulk pricing tiers available on quotation.','MOQ '+p[5]+' · Origin '+p[7]+' · Export packing',p[8],p[9],now()));
+ if(process.env.OWNER_EMAIL&&process.env.OWNER_PASSWORD)user(process.env.OWNER_EMAIL,'','Marketplace Owner','BD','admin',process.env.OWNER_PASSWORD);
 }
 seed();
 const sessions=new Map();
 const all=(q,...a)=>db.prepare(q).all(...a), one=(q,...a)=>db.prepare(q).get(...a), run=(q,...a)=>db.prepare(q).run(...a);
 function sellerOf(uid){return one('SELECT * FROM sellers WHERE user_id=?',uid)}
-function pubProduct(p){const s=one('SELECT * FROM sellers WHERE id=?',p.seller_id);return {...p,seller_name:s?s.display:'',seller_country:s?s.country:'',verified:s?s.verification:'',destinations:s?JSON.parse(s.destinations||'[]'):[],domestic:s?s.domestic:0,international:s?s.international:0}}
+function serviceScore(s){if(!s)return{score:0,breakdown:{}};
+ const rev=one('SELECT AVG(r.rating) a,COUNT(*) c FROM reviews r JOIN products p ON p.id=r.product_id WHERE p.seller_id=?',s.id);
+ const ord=all('SELECT status FROM orders WHERE seller_id=?',s.id);
+ const done=ord.filter(o=>o.status==='completed').length, canc=ord.filter(o=>o.status==='cancelled').length;
+ const rating=rev.c?+(rev.a/5*30).toFixed(1):0;
+ const fulfilment=ord.length?+(done/ord.length*20).toFixed(1):0;
+ const verified=s.verification==='verified'?15:0;
+ const sales=Math.min(15,done*1.5);
+ const experience=Math.min(10,(s.experience_years||0));
+ const reviews=Math.min(10,(rev.c||0));
+ const breakdown={rating,fulfilment,verified,sales,experience,reviews};
+ return{score:Math.round(Object.values(breakdown).reduce((a,b)=>a+b,0)),breakdown,completed:done,cancelled:canc,reviewCount:rev.c||0,avgRating:rev.a?+rev.a.toFixed(2):null};}
+function rankedSellers(){const rows=all('SELECT * FROM sellers').map(s=>({...s,...serviceScore(s)}));
+ rows.sort((a,b)=>b.score-a.score);rows.forEach((r,i)=>r.serviceRank=i+1);return rows;}
+function pubProduct(p){const s=one('SELECT * FROM sellers WHERE id=?',p.seller_id);return {...p,seller_name:s?s.display:'',seller_country:s?s.country:'',verified:s?s.verification:'',destinations:JSON.parse(p.destinations&&p.destinations!=='[]'?p.destinations:(s?s.destinations||'[]':'[]')),serviceScore:s?serviceScore(s).score:0,serviceRank:s?(rankedSellers().find(r=>r.id===s.id)||{}).serviceRank:null,scoreBreakdown:s?serviceScore(s).breakdown:{},domestic:s?s.domestic:0,international:s?s.international:0}}
 function auth(req){const t=(req.headers.authorization||'').replace('Bearer ','');const uid=sessions.get(t);return uid?one('SELECT id,email,phone,name,country,role FROM users WHERE id=?',uid):null}
 function send(res,code,obj,type='application/json'){const b=type==='application/json'?JSON.stringify(obj):obj;res.writeHead(code,{'Content-Type':type});res.end(b)}
 const body=req=>new Promise(r=>{let d='';req.on('data',c=>d+=c);req.on('end',()=>{try{r(JSON.parse(d||'{}'))}catch{r({})}})});
@@ -79,17 +65,17 @@ const server=http.createServer(async(req,res)=>{
    payments:[['bKash','BD'],['Nagad','BD'],['Rocket','BD'],['Visa / Mastercard','Global'],['PayPal','Where available'],['Bank Transfer','Global'],['Cash on Delivery','Where supported']].map(([name,region])=>({name,region,status:'NOT CONNECTED — provider credentials required'})),
    integrations:{otp:'NOT CONNECTED',shipping:'NOT CONNECTED (estimates only)',payments:'NOT CONNECTED'}});
   if(p==='/api/products'&&req.method==='GET'){
-   let rows=all('SELECT * FROM products WHERE approved=1').map(pubProduct);const q=u.searchParams;
+   let rows=all("SELECT p.* FROM products p JOIN sellers s ON s.id=p.seller_id WHERE p.approved=1 AND s.verification='verified'").map(pubProduct);const q=u.searchParams;
    const dest=q.get('destination');
    rows=rows.filter(x=>(!q.get('search')||x.name.toLowerCase().includes(q.get('search').toLowerCase()))&&(!q.get('category')||x.category===q.get('category'))
     &&(!q.get('sellerCountry')||x.seller_country===q.get('sellerCountry'))&&(!q.get('maxPrice')||x.price<=+q.get('maxPrice'))
     &&(!q.get('moq')||x.moq<=+q.get('moq'))&&(!q.get('verified')||x.verified==='verified')
-    &&(!dest||(dest===x.seller_country?x.domestic:x.international&&x.destinations.includes(dest))));
-   if(q.get('sort')==='price')rows.sort((a,b)=>a.price-b.price); if(q.get('sort')==='rating')rows.sort((a,b)=>b.rating-a.rating);
+    &&(!dest||x.destinations.includes(dest)));
+   rows.sort((a,b)=>b.serviceScore-a.serviceScore); if(q.get('sort')==='price')rows.sort((a,b)=>a.price-b.price); if(q.get('sort')==='rating')rows.sort((a,b)=>b.rating-a.rating);
    return send(res,200,rows);}
   let m=p.match(/^\/api\/products\/(\d+)$/);
   if(m&&req.method==='GET'){const pr=one('SELECT * FROM products WHERE id=?',+m[1]);return pr?send(res,200,{...pubProduct(pr),reviews_list:all('SELECT r.*,u.name FROM reviews r JOIN users u ON u.id=r.buyer_id WHERE product_id=?',pr.id)}):send(res,404,{error:'not found'})}
-  if(p==='/api/suppliers')return send(res,200,all('SELECT s.*,COUNT(p.id) products FROM sellers s LEFT JOIN products p ON p.seller_id=s.id GROUP BY s.id'));
+  if(p==='/api/suppliers'){let rows=rankedSellers().map(s=>({...s,products:one('SELECT COUNT(*) c FROM products WHERE seller_id=? AND approved=1',s.id).c,destinations:JSON.parse(s.destinations||'[]')}));const c=u.searchParams.get('country');if(c)rows=rows.filter(r=>r.country===c);return send(res,200,rows);}
   m=p.match(/^\/api\/suppliers\/(\d+)$/);
   if(m){const s=one('SELECT * FROM sellers WHERE id=?',+m[1]);return s?send(res,200,{...s,products:all('SELECT * FROM products WHERE seller_id=? AND approved=1',s.id).map(pubProduct)}):send(res,404,{error:'not found'})}
   if(p==='/api/auth/register'&&req.method==='POST'){const b=await body(req);
@@ -97,11 +83,12 @@ const server=http.createServer(async(req,res)=>{
    if(one('SELECT id FROM users WHERE email=?',b.email))return send(res,400,{error:'email already registered'});
    const role=b.role==='seller'?'seller':'buyer',uid=user(b.email,b.phone||'',b.name,b.country||'BD',role,b.password);
    if(role==='seller')run(`INSERT INTO sellers(user_id,company,display,country,biz_type,reg_no,factory,warehouse,trade_license,tax_id,ie_license,documents,verification,destinations)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'pending',?)`,uid,b.company||b.name,b.company||b.name,b.country||'BD',b.biz_type||'Wholesaler',b.reg_no||'',b.factory||'',b.warehouse||'',b.trade_license||'',b.tax_id||'',b.ie_license||'',b.documents||'',JSON.stringify(b.destinations||[]));
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'pending',?)`,uid,b.company||b.name,b.company||b.name,b.country||'BD',b.biz_type||'Wholesaler',b.reg_no||'',b.factory||'',b.warehouse||'',b.trade_license||'',b.tax_id||'',b.ie_license||'',b.documents||'',JSON.stringify([...new Set([b.country||'BD',...(b.destinations||[])])]));
    const t=crypto.randomBytes(24).toString('hex');sessions.set(t,uid);
    return send(res,201,{token:t,user:one('SELECT id,email,name,country,role FROM users WHERE id=?',uid),note:'OTP verification NOT CONNECTED — phone OTP provider credentials required. Account created with password.'});}
   if(p==='/api/auth/login'&&req.method==='POST'){const b=await body(req);const usr=one('SELECT * FROM users WHERE email=?',b.email||'');
    if(!usr||usr.pass!==hash(b.password||'',usr.salt))return send(res,401,{error:'invalid email or password'});
+   if(b.role&&usr.role!==b.role)return send(res,403,{error:'This account is a '+usr.role+' account. Please use the '+usr.role+' login.'});
    const t=crypto.randomBytes(24).toString('hex');sessions.set(t,usr.id);
    return send(res,200,{token:t,user:{id:usr.id,email:usr.email,name:usr.name,country:usr.country,role:usr.role}});}
   if(p==='/api/me'){if(!me)return send(res,401,{error:'login required'});return send(res,200,{user:me,seller:me.role==='seller'?sellerOf(me.id):null})}
@@ -115,8 +102,8 @@ const server=http.createServer(async(req,res)=>{
    const created=[];
    for(const [sid,items] of Object.entries(groups)){const s=one('SELECT * FROM sellers WHERE id=?',+sid);
     const dest=b.country||me.country, domestic=dest===s.country;
-    if(domestic&&!s.domestic)return send(res,400,{error:s.display+' does not sell domestically'});
-    if(!domestic&&(!s.international||!JSON.parse(s.destinations||'[]').includes(dest)))return send(res,400,{error:s.display+' does not ship to '+dest});
+    for(const i of items){const pd=JSON.parse(i.pr.destinations&&i.pr.destinations!=='[]'?i.pr.destinations:(s.destinations||'[]'));
+     if(!pd.includes(dest))return send(res,400,{error:i.pr.name+' is not sold to '+dest+'. Selling countries: '+pd.join(', ')});}
     const sub=items.reduce((a,i)=>a+i.pr.price*i.qty,0), ship=+(domestic?Math.max(5,sub*0.02):Math.max(25,sub*0.08)).toFixed(2),
      tax=+(domestic?sub*0.05:sub*0.10).toFixed(2), comm=+(sub*commission()/100).toFixed(2);
     const oid=Number(run(`INSERT INTO orders(buyer_id,seller_id,buyer_country,address,shop_address,payment_method,subtotal,shipping,tax,commission,seller_amount,total,tracking,created)
@@ -144,14 +131,15 @@ const server=http.createServer(async(req,res)=>{
     if(b.status==='completed')run('UPDATE sellers SET wallet=wallet+(SELECT seller_amount FROM orders WHERE id=?) WHERE id=?',+m[1],s.id);
     return send(res,200,{ok:true})}
    if(p==='/api/seller/products'&&req.method==='POST'){const b=await body(req);
-    const id=run(`INSERT INTO products(seller_id,name,category,price,currency,moq,stock,origin,ship_from,description,specs,image,approved,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-     s.id,b.name,b.category,+b.price||0,b.currency||'USD',+b.moq||1,+b.stock||0,s.country,s.country,b.description||'',b.specs||'',b.image||'📦',s.verification==='verified'?1:0,now()).lastInsertRowid;
+    if(!one('SELECT id FROM categories WHERE name=?',b.category))return send(res,400,{error:'choose a valid category'});
+    const id=run(`INSERT INTO products(seller_id,name,category,price,currency,moq,stock,origin,ship_from,description,specs,image,approved,destinations,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+     s.id,b.name,b.category,+b.price||0,b.currency||'USD',+b.moq||1,+b.stock||0,s.country,s.country,b.description||'',b.specs||'',b.image||'📦',s.verification==='verified'?1:0,JSON.stringify(b.destinations&&b.destinations.length?b.destinations:[s.country]),now()).lastInsertRowid;
     return send(res,201,{id:Number(id),note:s.verification==='verified'?'published':'pending admin approval (seller not verified)'})}
    m=p.match(/^\/api\/seller\/products\/(\d+)$/);
-   if(m&&req.method==='PUT'){const b=await body(req);run('UPDATE products SET name=?,category=?,price=?,moq=?,stock=?,description=? WHERE id=? AND seller_id=?',b.name,b.category,+b.price,+b.moq,+b.stock,b.description||'',+m[1],s.id);return send(res,200,{ok:true})}
+   if(m&&req.method==='PUT'){const b=await body(req);run('UPDATE products SET name=?,category=?,price=?,moq=?,stock=?,description=?,destinations=? WHERE id=? AND seller_id=?',b.name,b.category,+b.price,+b.moq,+b.stock,b.description||'',JSON.stringify(b.destinations||[s.country]),+m[1],s.id);return send(res,200,{ok:true})}
    if(m&&req.method==='DELETE'){run('DELETE FROM products WHERE id=? AND seller_id=?',+m[1],s.id);return send(res,200,{ok:true})}
    if(p==='/api/seller/settings'&&req.method==='PUT'){const b=await body(req);
-    run('UPDATE sellers SET domestic=?,international=?,destinations=? WHERE id=?',b.domestic?1:0,b.international?1:0,JSON.stringify(b.destinations||[]),s.id);return send(res,200,{ok:true})}
+    run('UPDATE sellers SET domestic=?,international=?,destinations=? WHERE id=?',b.domestic?1:0,b.international?1:0,JSON.stringify(b.destinations||[]),s.id);run('UPDATE products SET destinations=? WHERE seller_id=?',JSON.stringify(b.destinations||[]),s.id);return send(res,200,{ok:true})}
    if(p==='/api/seller/payout'&&req.method==='POST'){const b=await body(req);
     if(+b.amount>s.wallet)return send(res,400,{error:'amount exceeds wallet balance'});
     run('INSERT INTO payouts(seller_id,amount,method,created) VALUES(?,?,?,?)',s.id,+b.amount,b.method||'Bank Transfer',now());
